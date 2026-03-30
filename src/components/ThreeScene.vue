@@ -5,11 +5,17 @@
       :geometries="geometries"
       :animation-speed="animationSpeed"
       :layout-mode="layoutMode"
+      :selected-geometry="selectedGeometry"
+      :geometry-scale="geometryScale"
+      :current-material="currentMaterial"
       @toggle-geometry="toggleGeometry"
       @update-speed="updateSpeed"
       @change-layout="changeLayout"
       @export-json="exportJSON"
       @export-png="exportPNG"
+      @update-color="updateGeometryColor"
+      @update-scale="updateGeometryScale"
+      @update-material="updateMaterial"
     />
   </div>
 </template>
@@ -33,8 +39,14 @@ let mouse: THREE.Vector2;
 const geometries = reactive({
  cube: { visible: true, object: null as THREE.Mesh | null },
  sphere: { visible: true, object: null as THREE.Mesh | null },
- torusKnot: { visible: true, object: null as THREE.Mesh | null }
+ torusKnot: { visible: true, object: null as THREE.Mesh | null },
+ cylinder: { visible: true, object: null as THREE.Mesh | null },
+ cone: { visible: true, object: null as THREE.Mesh | null }
 });
+
+const selectedGeometry = ref<string | null>(null);
+const geometryScale = ref(1);
+const currentMaterial = ref('metal');
 const animationSpeed = ref(1);
 const layoutMode = ref('symmetric');
 let particleSystem: THREE.Points;
@@ -147,6 +159,34 @@ const initScene = () => {
  torusKnot.name = 'torusKnot';
  geometries.torusKnot.object = torusKnot;
  group.add(torusKnot);
+
+ const cylinderGeometry = new THREE.CylinderGeometry(0.8, 0.8, 2, 32);
+ const cylinderMaterial = new THREE.MeshStandardMaterial({
+ color: 0x4caf50,
+ metalness: 0.7,
+ roughness: 0.3,
+ envMapIntensity: 1.5
+ });
+ const cylinder = new THREE.Mesh(cylinderGeometry, cylinderMaterial);
+ cylinder.castShadow = true;
+ cylinder.receiveShadow = true;
+ cylinder.name = 'cylinder';
+ geometries.cylinder.object = cylinder;
+ group.add(cylinder);
+
+ const coneGeometry = new THREE.ConeGeometry(1, 2, 32);
+ const coneMaterial = new THREE.MeshStandardMaterial({
+ color: 0xf44336,
+ metalness: 0.7,
+ roughness: 0.3,
+ envMapIntensity: 1.5
+ });
+ const cone = new THREE.Mesh(coneGeometry, coneMaterial);
+ cone.castShadow = true;
+ cone.receiveShadow = true;
+ cone.name = 'cone';
+ geometries.cone.object = cone;
+ group.add(cone);
  // 应用初始布局
  applyLayout('symmetric');
  // 创建粒子环绕效果
@@ -250,30 +290,36 @@ const applyLayout = (mode: string) => {
  const cube = geometries.cube.object;
  const sphere = geometries.sphere.object;
  const torusKnot = geometries.torusKnot.object;
- if (!cube || !sphere || !torusKnot)
+ const cylinder = geometries.cylinder.object;
+ const cone = geometries.cone.object;
+ if (!cube || !sphere || !torusKnot || !cylinder || !cone)
  return;
- // 重置旋转
  cube.rotation.set(0, 0, 0);
  sphere.rotation.set(0, 0, 0);
  torusKnot.rotation.set(0, 0, 0);
+ cylinder.rotation.set(0, 0, 0);
+ cone.rotation.set(0, 0, 0);
  switch (mode) {
  case 'symmetric':
- // 中心对称布局
- cube.position.set(-3, 0, 0);
- sphere.position.set(0, 0, 0);
- torusKnot.position.set(3, 0, 0);
+ cube.position.set(-4, 0, 0);
+ sphere.position.set(-1.5, 0, 0);
+ torusKnot.position.set(1.5, 0, 0);
+ cylinder.position.set(4, 0, 0);
+ cone.position.set(0, 0, -3);
  break;
  case 'linear':
- // 线性排列
- cube.position.set(-4, 0, 0);
- sphere.position.set(0, 0, 0);
- torusKnot.position.set(4, 0, 0);
+ cube.position.set(-6, 0, 0);
+ sphere.position.set(-3, 0, 0);
+ torusKnot.position.set(0, 0, 0);
+ cylinder.position.set(3, 0, 0);
+ cone.position.set(6, 0, 0);
  break;
  case 'random':
- // 随机散落
- cube.position.set((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6);
- sphere.position.set((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6);
- torusKnot.position.set((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6);
+ cube.position.set((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6);
+ sphere.position.set((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6);
+ torusKnot.position.set((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6);
+ cylinder.position.set((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6);
+ cone.position.set((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 6);
  break;
  }
 };
@@ -284,18 +330,19 @@ const onMouseClick = (event: MouseEvent) => {
  mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
  mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
  raycaster.setFromCamera(mouse, camera);
- const meshes = [geometries.cube.object, geometries.sphere.object, geometries.torusKnot.object].filter(Boolean) as THREE.Mesh[];
+ const meshes = [geometries.cube.object, geometries.sphere.object, geometries.torusKnot.object, geometries.cylinder.object, geometries.cone.object].filter(Boolean) as THREE.Mesh[];
  const intersects = raycaster.intersectObjects(meshes);
- // 清除之前的选中效果
  if (selectedObject) {
  (selectedObject.material as THREE.MeshStandardMaterial).emissive.setHex(0x000000);
  }
  if (intersects.length > 0) {
  selectedObject = intersects[0].object as THREE.Mesh;
  (selectedObject.material as THREE.MeshStandardMaterial).emissive.setHex(0x333333);
+ selectedGeometry.value = selectedObject.name;
  }
  else {
  selectedObject = null;
+ selectedGeometry.value = null;
  }
 };
 const toggleGeometry = (type: string) => {
@@ -312,6 +359,75 @@ const changeLayout = (mode: string) => {
  layoutMode.value = mode;
  applyLayout(mode);
 };
+
+const updateGeometryColor = (color: string) => {
+ if (!selectedObject) return;
+ const colorValue = new THREE.Color(color);
+ (selectedObject.material as THREE.MeshStandardMaterial).color.copy(colorValue);
+};
+
+const updateGeometryScale = (scale: number) => {
+ geometryScale.value = scale;
+ if (!selectedObject) return;
+ selectedObject.scale.set(scale, scale, scale);
+};
+
+const updateMaterial = (materialType: string) => {
+ currentMaterial.value = materialType;
+ if (!selectedObject) return;
+ const currentColor = (selectedObject.material as THREE.MeshStandardMaterial).color.getHex();
+ let newMaterial: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial;
+ switch (materialType) {
+ case 'metal':
+ newMaterial = new THREE.MeshStandardMaterial({
+ color: currentColor,
+ metalness: 0.9,
+ roughness: 0.15,
+ envMapIntensity: 1.5
+ });
+ break;
+ case 'rough':
+ newMaterial = new THREE.MeshStandardMaterial({
+ color: currentColor,
+ metalness: 0.1,
+ roughness: 0.9,
+ envMapIntensity: 0.5
+ });
+ break;
+ case 'glow':
+ newMaterial = new THREE.MeshStandardMaterial({
+ color: currentColor,
+ metalness: 0.5,
+ roughness: 0.3,
+ emissive: currentColor,
+ emissiveIntensity: 0.5,
+ envMapIntensity: 1.5
+ });
+ break;
+ case 'transparent':
+ newMaterial = new THREE.MeshPhysicalMaterial({
+ color: currentColor,
+ metalness: 0.1,
+ roughness: 0.1,
+ transmission: 0.9,
+ thickness: 0.5,
+ transparent: true,
+ opacity: 0.7,
+ envMapIntensity: 1.5
+ });
+ break;
+ default:
+ return;
+ }
+ newMaterial.emissive.setHex(0x333333);
+ const oldMaterial = selectedObject.material;
+ if (Array.isArray(oldMaterial)) {
+ oldMaterial.forEach(m => m.dispose());
+ } else {
+ oldMaterial.dispose();
+ }
+ selectedObject.material = newMaterial;
+};
 const exportJSON = () => {
  const config = {
  layout: layoutMode.value,
@@ -319,7 +435,9 @@ const exportJSON = () => {
  geometries: {
  cube: { visible: geometries.cube.visible, position: geometries.cube.object?.position },
  sphere: { visible: geometries.sphere.visible, position: geometries.sphere.object?.position },
- torusKnot: { visible: geometries.torusKnot.visible, position: geometries.torusKnot.object?.position }
+ torusKnot: { visible: geometries.torusKnot.visible, position: geometries.torusKnot.object?.position },
+ cylinder: { visible: geometries.cylinder.visible, position: geometries.cylinder.object?.position },
+ cone: { visible: geometries.cone.visible, position: geometries.cone.object?.position }
  }
  };
  const blob = new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' });
@@ -352,6 +470,13 @@ const animateScene = () => {
  if (geometries.torusKnot.object && geometries.torusKnot.visible) {
  geometries.torusKnot.object.rotation.x += 0.003 * speed;
  geometries.torusKnot.object.rotation.y += 0.012 * speed;
+ }
+ if (geometries.cylinder.object && geometries.cylinder.visible) {
+ geometries.cylinder.object.rotation.y += 0.007 * speed;
+ }
+ if (geometries.cone.object && geometries.cone.visible) {
+ geometries.cone.object.rotation.y += 0.009 * speed;
+ geometries.cone.object.rotation.x += 0.004 * speed;
  }
  // 粒子环绕动画
  if (particleSystem) {
