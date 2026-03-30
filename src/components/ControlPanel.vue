@@ -78,6 +78,63 @@
       </div>
     </div>
 
+    <div class="panel-section" v-if="selectedObject">
+      <h3>🎨 选中几何体控制</h3>
+      <div class="selected-object-info">
+        <p class="selected-name">{{ getGeometryName(selectedObject.name) }}</p>
+      </div>
+      
+      <div class="control-group">
+        <label class="control-label">颜色</label>
+        <div class="color-picker-wrapper">
+          <input 
+            type="color" 
+            :value="selectedObjectColor"
+            @input="updateSelectedColor($event)"
+            class="color-picker"
+          />
+          <span class="color-value">{{ selectedObjectColor }}</span>
+        </div>
+      </div>
+      
+      <div class="control-group">
+        <div class="slider-header">
+          <label class="control-label">缩放大小</label>
+          <span class="slider-value">{{ selectedObjectScale.toFixed(2) }}x</span>
+        </div>
+        <input 
+          type="range" 
+          min="0.5" 
+          max="3" 
+          step="0.1" 
+          :value="selectedObjectScale"
+          @input="updateSelectedScale($event)"
+          class="speed-slider"
+        />
+        <div class="slider-marks">
+          <span>0.5</span>
+          <span>1.0</span>
+          <span>3.0</span>
+        </div>
+      </div>
+      
+      <div class="control-group">
+        <label class="control-label">材质类型</label>
+        <div class="material-buttons">
+          <button 
+            v-for="mat in materialTypes" 
+            :key="mat.value"
+            class="material-btn"
+            :class="{ active: selectedObjectMaterialType === mat.value }"
+            @click="updateSelectedMaterial(mat.value)"
+          >
+            <span class="btn-icon">{{ mat.icon }}</span>
+            <span class="btn-text">{{ mat.label }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
     <div class="panel-section tips">
       <h3>💡 使用提示</h3>
       <ul>
@@ -92,15 +149,22 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import * as THREE from 'three';
 
 const props = defineProps<{
   geometries: {
     cube: { visible: boolean };
     sphere: { visible: boolean };
     torusKnot: { visible: boolean };
+    cylinder: { visible: boolean };
+    cone: { visible: boolean };
   };
   animationSpeed: number;
   layoutMode: string;
+  selectedObject: THREE.Mesh | null;
+  selectedObjectScale: number;
+  selectedObjectColor: string;
+  selectedObjectMaterialType: string;
 }>();
 
 const emit = defineEmits<{
@@ -109,6 +173,9 @@ const emit = defineEmits<{
   changeLayout: [mode: string];
   exportJSON: [];
   exportPNG: [];
+  updateSelectedColor: [color: string];
+  updateSelectedScale: [scale: number];
+  updateSelectedMaterial: [type: string];
 }>();
 
 const layoutModes = computed(() => [
@@ -117,11 +184,21 @@ const layoutModes = computed(() => [
   { value: 'random', label: '随机散落', icon: '🎲' }
 ]);
 
+const materialTypes = computed(() => [
+  { value: 'standard', label: '标准', icon: '⚪' },
+  { value: 'metal', label: '金属', icon: '🔘' },
+  { value: 'rough', label: '粗糙', icon: '🪨' },
+  { value: 'glow', label: '发光', icon: '✨' },
+  { value: 'transparent', label: '半透明', icon: '💎' }
+]);
+
 const getGeometryIcon = (key: string) => {
   const icons: Record<string, string> = {
     cube: '🟧',
     sphere: '🔵',
-    torusKnot: '🟣'
+    torusKnot: '🟣',
+    cylinder: '🟩',
+    cone: '🔺'
   };
   return icons[key] || '📦';
 };
@@ -130,7 +207,9 @@ const getGeometryName = (key: string) => {
   const names: Record<string, string> = {
     cube: '立方体',
     sphere: '球体',
-    torusKnot: '环面结'
+    torusKnot: '环面结',
+    cylinder: '圆柱体',
+    cone: '圆锥体'
   };
   return names[key] || key;
 };
@@ -154,6 +233,20 @@ const exportJSON = () => {
 
 const exportPNG = () => {
   emit('exportPNG');
+};
+
+const updateSelectedColor = (event: Event) => {
+  const value = (event.target as HTMLInputElement).value;
+  emit('updateSelectedColor', value);
+};
+
+const updateSelectedScale = (event: Event) => {
+  const value = parseFloat((event.target as HTMLInputElement).value);
+  emit('updateSelectedScale', value);
+};
+
+const updateSelectedMaterial = (type: string) => {
+  emit('updateSelectedMaterial', type);
 };
 </script>
 
@@ -454,5 +547,109 @@ const exportPNG = () => {
 
 .tips li:last-child {
   margin-bottom: 0;
+}
+
+.selected-object-info {
+  background: rgba(79, 195, 247, 0.1);
+  padding: 12px 16px;
+  border-radius: 10px;
+  margin-bottom: 16px;
+  border: 1px solid rgba(79, 195, 247, 0.3);
+}
+
+.selected-name {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #4fc3f7;
+  text-align: center;
+}
+
+.control-group {
+  margin-bottom: 16px;
+}
+
+.control-group:last-child {
+  margin-bottom: 0;
+}
+
+.control-label {
+  display: block;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.8);
+  margin-bottom: 8px;
+}
+
+.color-picker-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  padding: 12px;
+  border-radius: 10px;
+}
+
+.color-picker {
+  width: 50px;
+  height: 40px;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  background: transparent;
+}
+
+.color-picker::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.color-picker::-webkit-color-swatch {
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-radius: 6px;
+}
+
+.color-value {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.7);
+  font-family: monospace;
+}
+
+.material-buttons {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.material-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  color: white;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.material-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  transform: translateY(-2px);
+}
+
+.material-btn.active {
+  background: linear-gradient(135deg, rgba(255, 107, 53, 0.3), rgba(79, 195, 247, 0.3));
+  border-color: rgba(79, 195, 247, 0.6);
+  box-shadow: 0 0 15px rgba(79, 195, 247, 0.2);
+}
+
+.material-btn .btn-icon {
+  font-size: 18px;
+}
+
+.material-btn .btn-text {
+  font-size: 10px;
+  font-weight: 500;
 }
 </style>
