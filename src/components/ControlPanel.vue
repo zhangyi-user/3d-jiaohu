@@ -6,6 +6,23 @@
     </div>
 
     <div class="panel-section">
+      <h3>🎭 主题配色</h3>
+      <div class="theme-buttons">
+        <button 
+          v-for="theme in themes" 
+          :key="theme.value"
+          class="theme-btn"
+          :class="{ active: currentTheme === theme.value }"
+          @click="changeTheme(theme.value)"
+          :style="{ '--theme-gradient': theme.color }"
+        >
+          <span class="theme-dot"></span>
+          <span class="theme-label">{{ theme.label }}</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="panel-section">
       <h3>📦 几何体控制</h3>
       <div class="geometry-toggles">
         <div 
@@ -13,12 +30,26 @@
           :key="key"
           class="toggle-item"
           :class="{ active: geo.visible }"
-          @click="toggleGeometry(key)"
         >
-          <span class="icon">{{ getGeometryIcon(key) }}</span>
-          <span class="label">{{ getGeometryName(key) }}</span>
-          <div class="toggle-switch" :class="{ on: geo.visible }">
-            <div class="switch-thumb"></div>
+          <div class="toggle-row" @click="toggleGeometry(key)">
+            <span class="icon">{{ getGeometryIcon(key) }}</span>
+            <span class="label">{{ getGeometryName(key) }}</span>
+            <div class="toggle-switch" :class="{ on: geo.visible }">
+              <div class="switch-thumb"></div>
+            </div>
+          </div>
+          <div class="scale-control" v-if="geo.visible">
+            <span class="scale-label">缩放</span>
+            <input 
+              type="range" 
+              min="0.5" 
+              max="2" 
+              step="0.1" 
+              :value="geo.scale"
+              @input="updateGeometryScale(key, $event)"
+              class="scale-slider"
+            />
+            <span class="scale-value">{{ geo.scale.toFixed(1) }}x</span>
           </div>
         </div>
       </div>
@@ -46,6 +77,27 @@
           <span>3</span>
         </div>
       </div>
+      
+      <div class="slider-control mt-3">
+        <div class="slider-header">
+          <span class="slider-label">全局缩放</span>
+          <span class="slider-value">{{ globalScale.toFixed(1) }}x</span>
+        </div>
+        <input 
+          type="range" 
+          min="0.5" 
+          max="2" 
+          step="0.1" 
+          :value="globalScale"
+          @input="updateGlobalScale($event)"
+          class="speed-slider"
+        />
+        <div class="slider-marks">
+          <span>0.5x</span>
+          <span>1.25x</span>
+          <span>2x</span>
+        </div>
+      </div>
     </div>
 
     <div class="panel-section">
@@ -60,6 +112,21 @@
         >
           <span class="btn-icon">{{ mode.icon }}</span>
           <span class="btn-text">{{ mode.label }}</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <h3>🎯 视角快捷</h3>
+      <div class="view-buttons">
+        <button 
+          v-for="view in cameraViews" 
+          :key="view.value"
+          class="view-btn"
+          @click="changeCameraView(view.value)"
+        >
+          <span class="btn-icon">{{ view.icon }}</span>
+          <span class="btn-text">{{ view.label }}</span>
         </button>
       </div>
     </div>
@@ -95,18 +162,24 @@ import { computed } from 'vue';
 
 const props = defineProps<{
   geometries: {
-    cube: { visible: boolean };
-    sphere: { visible: boolean };
-    torusKnot: { visible: boolean };
+    cube: { visible: boolean; scale: number };
+    sphere: { visible: boolean; scale: number };
+    torusKnot: { visible: boolean; scale: number };
   };
   animationSpeed: number;
   layoutMode: string;
+  currentTheme: string;
+  globalScale: number;
 }>();
 
 const emit = defineEmits<{
   toggleGeometry: [type: string];
   updateSpeed: [speed: number];
   changeLayout: [mode: string];
+  changeTheme: [theme: string];
+  updateGlobalScale: [scale: number];
+  updateGeometryScale: [type: string, scale: number];
+  changeCameraView: [view: string];
   exportJSON: [];
   exportPNG: [];
 }>();
@@ -146,6 +219,38 @@ const updateSpeed = (event: Event) => {
 
 const changeLayout = (mode: string) => {
   emit('changeLayout', mode);
+};
+
+const themes = computed(() => [
+  { value: 'neon', label: '霓虹炫彩', color: 'linear-gradient(135deg, #ff00ff, #00ffff)' },
+  { value: 'minimal', label: '极简黑白', color: 'linear-gradient(135deg, #ffffff, #666666)' },
+  { value: 'tech', label: '科技蓝紫', color: 'linear-gradient(135deg, #64ffda, #7c4dff)' },
+  { value: 'sunset', label: '日落暖橙', color: 'linear-gradient(135deg, #ff6b35, #ffd93d)' }
+]);
+
+const cameraViews = computed(() => [
+  { value: 'front', label: '正视图', icon: '⬆️' },
+  { value: 'side', label: '侧视图', icon: '➡️' },
+  { value: 'top', label: '俯视图', icon: '⬇️' },
+  { value: 'panoramic', label: '鸟瞰全景', icon: '🔭' }
+]);
+
+const changeTheme = (theme: string) => {
+  emit('changeTheme', theme);
+};
+
+const updateGlobalScale = (event: Event) => {
+  const value = parseFloat((event.target as HTMLInputElement).value);
+  emit('updateGlobalScale', value);
+};
+
+const updateGeometryScale = (type: string, event: Event) => {
+  const value = parseFloat((event.target as HTMLInputElement).value);
+  emit('updateGeometryScale', type, value);
+};
+
+const changeCameraView = (view: string) => {
+  emit('changeCameraView', view);
 };
 
 const exportJSON = () => {
@@ -249,9 +354,58 @@ const exportPNG = () => {
   transform: translateX(-2px);
 }
 
+.theme-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.theme-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  color: white;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.theme-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  transform: translateY(-2px);
+}
+
+.theme-btn.active {
+  border-color: rgba(79, 195, 247, 0.5);
+  box-shadow: 0 0 15px rgba(79, 195, 247, 0.2);
+}
+
+.theme-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--theme-gradient);
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.3);
+}
+
+.theme-label {
+  font-size: 12px;
+}
+
 .toggle-item.active {
   background: rgba(79, 195, 247, 0.15);
   border-color: rgba(79, 195, 247, 0.4);
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
 }
 
 .toggle-item .icon {
@@ -263,6 +417,60 @@ const exportPNG = () => {
   margin-left: 12px;
   font-size: 14px;
   font-weight: 500;
+}
+
+.scale-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.scale-label {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
+  min-width: 30px;
+}
+
+.scale-slider {
+  flex: 1;
+  height: 4px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 2px;
+  outline: none;
+  cursor: pointer;
+}
+
+.scale-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  background: linear-gradient(135deg, #4fc3f7, #64ffda);
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(79, 195, 247, 0.4);
+  transition: transform 0.2s ease;
+}
+
+.scale-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+}
+
+.scale-value {
+  font-size: 11px;
+  font-weight: 600;
+  color: #4fc3f7;
+  min-width: 35px;
+  text-align: right;
+}
+
+.mt-3 {
+  margin-top: 12px;
 }
 
 .toggle-switch {
@@ -393,6 +601,41 @@ const exportPNG = () => {
 
 .layout-btn .btn-text {
   font-size: 11px;
+  font-weight: 500;
+}
+
+.view-buttons {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.view-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  color: white;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.view-btn:hover {
+  background: rgba(79, 195, 247, 0.15);
+  border-color: rgba(79, 195, 247, 0.3);
+  transform: translateY(-2px);
+}
+
+.view-btn .btn-icon {
+  font-size: 18px;
+}
+
+.view-btn .btn-text {
+  font-size: 10px;
   font-weight: 500;
 }
 
