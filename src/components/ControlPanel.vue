@@ -6,6 +6,23 @@
     </div>
 
     <div class="panel-section">
+      <h3>🎨 主题配色</h3>
+      <div class="theme-buttons">
+        <button 
+          v-for="theme in themes" 
+          :key="theme.value"
+          class="theme-btn"
+          :class="{ active: currentTheme === theme.value }"
+          :style="{ '--theme-gradient': theme.color }"
+          @click="changeTheme(theme.value)"
+        >
+          <span class="theme-dot"></span>
+          <span class="theme-text">{{ theme.label }}</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="panel-section">
       <h3>📦 几何体控制</h3>
       <div class="geometry-toggles">
         <div 
@@ -13,11 +30,15 @@
           :key="key"
           class="toggle-item"
           :class="{ active: geo.visible }"
-          @click="toggleGeometry(key)"
         >
           <span class="icon">{{ getGeometryIcon(key) }}</span>
           <span class="label">{{ getGeometryName(key) }}</span>
-          <div class="toggle-switch" :class="{ on: geo.visible }">
+          <div class="geometry-controls">
+            <button class="scale-btn" @click="updateGeometryScale(key, -0.1)" :disabled="geo.scale <= 0.5">−</button>
+            <span class="scale-value">{{ geo.scale.toFixed(1) }}</span>
+            <button class="scale-btn" @click="updateGeometryScale(key, 0.1)" :disabled="geo.scale >= 2">+</button>
+          </div>
+          <div class="toggle-switch" :class="{ on: geo.visible }" @click.stop="toggleGeometry(key)">
             <div class="switch-thumb"></div>
           </div>
         </div>
@@ -46,10 +67,32 @@
           <span>3</span>
         </div>
       </div>
+      
+      <div class="slider-control" style="margin-top: 12px;">
+        <div class="slider-header">
+          <span class="slider-label">全局缩放</span>
+          <span class="slider-value">{{ globalScale.toFixed(1) }}x</span>
+        </div>
+        <input 
+          type="range" 
+          min="0.5" 
+          max="2" 
+          step="0.1" 
+          :value="globalScale"
+          @input="updateGlobalScale($event)"
+          class="speed-slider"
+        />
+        <div class="slider-marks">
+          <span>0.5x</span>
+          <span>1.25x</span>
+          <span>2x</span>
+        </div>
+      </div>
     </div>
 
     <div class="panel-section">
-      <h3>🔄 布局模式</h3>
+      <h3>🔄 布局与视角</h3>
+      <h4 style="margin: 12px 0 8px 0; font-size: 13px; color: rgba(255,255,255,0.7);">布局模式</h4>
       <div class="layout-buttons">
         <button 
           v-for="mode in layoutModes" 
@@ -60,6 +103,19 @@
         >
           <span class="btn-icon">{{ mode.icon }}</span>
           <span class="btn-text">{{ mode.label }}</span>
+        </button>
+      </div>
+      
+      <h4 style="margin: 16px 0 8px 0; font-size: 13px; color: rgba(255,255,255,0.7);">🎯 视角快捷</h4>
+      <div class="view-buttons">
+        <button 
+          v-for="view in cameraViews" 
+          :key="view.value"
+          class="view-btn"
+          @click="changeCameraView(view.value)"
+        >
+          <span class="btn-icon">{{ view.icon }}</span>
+          <span class="btn-text">{{ view.label }}</span>
         </button>
       </div>
     </div>
@@ -95,12 +151,14 @@ import { computed } from 'vue';
 
 const props = defineProps<{
   geometries: {
-    cube: { visible: boolean };
-    sphere: { visible: boolean };
-    torusKnot: { visible: boolean };
+    cube: { visible: boolean; scale: number };
+    sphere: { visible: boolean; scale: number };
+    torusKnot: { visible: boolean; scale: number };
   };
   animationSpeed: number;
   layoutMode: string;
+  currentTheme: string;
+  globalScale: number;
 }>();
 
 const emit = defineEmits<{
@@ -109,12 +167,30 @@ const emit = defineEmits<{
   changeLayout: [mode: string];
   exportJSON: [];
   exportPNG: [];
+  changeTheme: [theme: string];
+  updateGlobalScale: [scale: number];
+  updateGeometryScale: [type: string, scale: number];
+  changeCameraView: [view: string];
 }>();
 
 const layoutModes = computed(() => [
   { value: 'symmetric', label: '中心对称', icon: '⭕' },
   { value: 'linear', label: '线性排列', icon: '➡️' },
   { value: 'random', label: '随机散落', icon: '🎲' }
+]);
+
+const themes = computed(() => [
+  { value: 'neon', label: '霓虹炫彩', icon: '🌈', color: 'linear-gradient(135deg, #ff6b35, #4fc3f7, #9c27b0)' },
+  { value: 'minimal', label: '极简黑白', icon: '⚫', color: 'linear-gradient(135deg, #333, #666, #999)' },
+  { value: 'cyber', label: '科技蓝紫', icon: '💜', color: 'linear-gradient(135deg, #00ffff, #4d4dff, #ff00ff)' },
+  { value: 'sunset', label: '日落暖橙', icon: '🌅', color: 'linear-gradient(135deg, #ffa500, #ff6347, #ff4500)' }
+]);
+
+const cameraViews = computed(() => [
+  { value: 'front', label: '正视图', icon: '⬅️' },
+  { value: 'side', label: '侧视图', icon: '➡️' },
+  { value: 'top', label: '俯视图', icon: '⬆️' },
+  { value: 'birdseye', label: '鸟瞰全景', icon: '🦅' }
 ]);
 
 const getGeometryIcon = (key: string) => {
@@ -154,6 +230,25 @@ const exportJSON = () => {
 
 const exportPNG = () => {
   emit('exportPNG');
+};
+
+const changeTheme = (theme: string) => {
+  emit('changeTheme', theme);
+};
+
+const updateGlobalScale = (event: Event) => {
+  const value = parseFloat((event.target as HTMLInputElement).value);
+  emit('updateGlobalScale', value);
+};
+
+const updateGeometryScale = (type: string, delta: number) => {
+  const currentScale = props.geometries[type as keyof typeof props.geometries].scale;
+  const newScale = Math.max(0.5, Math.min(2, currentScale + delta));
+  emit('updateGeometryScale', type, newScale);
+};
+
+const changeCameraView = (view: string) => {
+  emit('changeCameraView', view);
 };
 </script>
 
@@ -454,5 +549,157 @@ const exportPNG = () => {
 
 .tips li:last-child {
   margin-bottom: 0;
+}
+
+.theme-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.theme-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  color: white;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.theme-btn::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--theme-gradient);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.theme-btn:hover::before {
+  opacity: 0.2;
+}
+
+.theme-btn.active {
+  border-color: rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.theme-btn.active::before {
+  opacity: 0.3;
+}
+
+.theme-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--theme-gradient);
+  position: relative;
+  z-index: 1;
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.3);
+}
+
+.theme-text {
+  font-size: 13px;
+  font-weight: 500;
+  position: relative;
+  z-index: 1;
+}
+
+.geometry-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 10px;
+}
+
+.scale-btn {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(79, 195, 247, 0.2);
+  border: 1px solid rgba(79, 195, 247, 0.4);
+  border-radius: 6px;
+  color: #4fc3f7;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  padding: 0;
+}
+
+.scale-btn:hover:not(:disabled) {
+  background: rgba(79, 195, 247, 0.4);
+  transform: scale(1.1);
+}
+
+.scale-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.scale-value {
+  font-size: 12px;
+  font-weight: 600;
+  color: #4fc3f7;
+  min-width: 30px;
+  text-align: center;
+}
+
+.toggle-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  border: 1px solid transparent;
+}
+
+.view-buttons {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.view-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  color: white;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.view-btn:hover {
+  background: rgba(79, 195, 247, 0.15);
+  border-color: rgba(79, 195, 247, 0.4);
+  transform: translateY(-2px);
+}
+
+.view-btn .btn-icon {
+  font-size: 18px;
+}
+
+.view-btn .btn-text {
+  font-size: 10px;
+  font-weight: 500;
 }
 </style>

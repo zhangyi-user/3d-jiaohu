@@ -5,11 +5,17 @@
       :geometries="geometries"
       :animation-speed="animationSpeed"
       :layout-mode="layoutMode"
+      :current-theme="currentTheme"
+      :global-scale="globalScale"
       @toggle-geometry="toggleGeometry"
       @update-speed="updateSpeed"
       @change-layout="changeLayout"
       @export-json="exportJSON"
       @export-png="exportPNG"
+      @change-theme="applyTheme"
+      @update-global-scale="updateGlobalScale"
+      @update-geometry-scale="updateGeometryScale"
+      @change-camera-view="changeCameraView"
     />
   </div>
 </template>
@@ -31,12 +37,17 @@ let composer: EffectComposer;
 let raycaster: THREE.Raycaster;
 let mouse: THREE.Vector2;
 const geometries = reactive({
- cube: { visible: true, object: null as THREE.Mesh | null },
- sphere: { visible: true, object: null as THREE.Mesh | null },
- torusKnot: { visible: true, object: null as THREE.Mesh | null }
+ cube: { visible: true, object: null as THREE.Mesh | null, scale: 1 },
+ sphere: { visible: true, object: null as THREE.Mesh | null, scale: 1 },
+ torusKnot: { visible: true, object: null as THREE.Mesh | null, scale: 1 }
 });
 const animationSpeed = ref(1);
 const layoutMode = ref('symmetric');
+const currentTheme = ref('neon');
+const globalScale = ref(1);
+let warmLight: THREE.PointLight;
+let coolLight: THREE.PointLight;
+let ambientLight: THREE.AmbientLight;
 let particleSystem: THREE.Points;
 let starField: THREE.Points;
 let groundMirror: THREE.Mesh;
@@ -81,17 +92,17 @@ const initScene = () => {
  controls.maxDistance = 30;
  controls.maxPolarAngle = Math.PI / 2 + 0.3;
  // 光源设置
- const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+ ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
  scene.add(ambientLight);
  // 暖色点光源
- const warmLight = new THREE.PointLight(0xff6b35, 2, 50);
+ warmLight = new THREE.PointLight(0xff6b35, 2, 50);
  warmLight.position.set(8, 8, 8);
  warmLight.castShadow = true;
  warmLight.shadow.mapSize.width = 2048;
  warmLight.shadow.mapSize.height = 2048;
  scene.add(warmLight);
  // 冷色点光源
- const coolLight = new THREE.PointLight(0x4fc3f7, 2, 50);
+ coolLight = new THREE.PointLight(0x4fc3f7, 2, 50);
  coolLight.position.set(-8, 5, -8);
  coolLight.castShadow = true;
  scene.add(coolLight);
@@ -337,6 +348,152 @@ const exportPNG = () => {
  a.href = dataURL;
  a.download = 'scene-screenshot.png';
  a.click();
+};
+
+const themes = {
+ neon: {
+  name: '霓虹炫彩',
+  background: ['#1a1a2e', '#16213e', '#0f3460'],
+  ambient: 0xffffff,
+  ambientIntensity: 0.4,
+  warmLight: 0xff6b35,
+  warmIntensity: 2,
+  coolLight: 0x4fc3f7,
+  coolIntensity: 2,
+  cubeColor: 0xff8c00,
+  sphereColor: 0x2196f3,
+  torusColor: 0x9c27b0
+ },
+ minimal: {
+  name: '极简黑白',
+  background: ['#1a1a1a', '#2d2d2d', '#0f0f0f'],
+  ambient: 0xffffff,
+  ambientIntensity: 0.6,
+  warmLight: 0xffffff,
+  warmIntensity: 1.5,
+  coolLight: 0xcccccc,
+  coolIntensity: 1.5,
+  cubeColor: 0xffffff,
+  sphereColor: 0xaaaaaa,
+  torusColor: 0x666666
+ },
+ cyber: {
+  name: '科技蓝紫',
+  background: ['#0d0221', '#1a0533', '#2d0b4a'],
+  ambient: 0x8080ff,
+  ambientIntensity: 0.3,
+  warmLight: 0x00ffff,
+  warmIntensity: 2.5,
+  coolLight: 0xff00ff,
+  coolIntensity: 2.5,
+  cubeColor: 0x00ffff,
+  sphereColor: 0x4d4dff,
+  torusColor: 0xff00ff
+ },
+ sunset: {
+  name: '日落暖橙',
+  background: ['#2d1b00', '#5c3a00', '#8b5a00'],
+  ambient: 0xffeedd,
+  ambientIntensity: 0.5,
+  warmLight: 0xff8c00,
+  warmIntensity: 3,
+  coolLight: 0xff5500,
+  coolIntensity: 2,
+  cubeColor: 0xffa500,
+  sphereColor: 0xff6347,
+  torusColor: 0xff4500
+ }
+};
+
+const applyTheme = (themeName: string) => {
+ const theme = themes[themeName as keyof typeof themes];
+ if (!theme) return;
+ currentTheme.value = themeName;
+
+ const canvas = document.createElement('canvas');
+ canvas.width = 2;
+ canvas.height = 512;
+ const ctx = canvas.getContext('2d')!;
+ const gradient = ctx.createLinearGradient(0, 0, 0, 512);
+ gradient.addColorStop(0, theme.background[0]);
+ gradient.addColorStop(0.5, theme.background[1]);
+ gradient.addColorStop(1, theme.background[2]);
+ ctx.fillStyle = gradient;
+ ctx.fillRect(0, 0, 2, 512);
+ const texture = new THREE.CanvasTexture(canvas);
+ texture.needsUpdate = true;
+ scene.background = texture;
+
+ ambientLight.color.setHex(theme.ambient);
+ ambientLight.intensity = theme.ambientIntensity;
+ warmLight.color.setHex(theme.warmLight);
+ warmLight.intensity = theme.warmIntensity;
+ coolLight.color.setHex(theme.coolLight);
+ coolLight.intensity = theme.coolIntensity;
+
+ if (geometries.cube.object) {
+  (geometries.cube.object.material as THREE.MeshStandardMaterial).color.setHex(theme.cubeColor);
+ }
+ if (geometries.sphere.object) {
+  (geometries.sphere.object.material as THREE.MeshPhysicalMaterial).color.setHex(theme.sphereColor);
+ }
+ if (geometries.torusKnot.object) {
+  (geometries.torusKnot.object.material as THREE.MeshStandardMaterial).color.setHex(theme.torusColor);
+ }
+};
+
+const updateGlobalScale = (scale: number) => {
+ globalScale.value = scale;
+ Object.keys(geometries).forEach((key) => {
+  const geo = geometries[key as keyof typeof geometries];
+  if (geo.object) {
+   const baseScale = geo.scale;
+   geo.object.scale.setScalar(scale * baseScale);
+  }
+ });
+};
+
+const updateGeometryScale = (type: string, scale: number) => {
+ const geo = geometries[type as keyof typeof geometries];
+ if (geo.object) {
+  geo.scale = scale;
+  geo.object.scale.setScalar(globalScale.value * scale);
+ }
+};
+
+const cameraTargets = {
+ front: { position: new THREE.Vector3(0, 0, 12), target: new THREE.Vector3(0, 0, 0) },
+ side: { position: new THREE.Vector3(12, 0, 0), target: new THREE.Vector3(0, 0, 0) },
+ top: { position: new THREE.Vector3(0, 12, 0.01), target: new THREE.Vector3(0, 0, 0) },
+ birdseye: { position: new THREE.Vector3(8, 10, 8), target: new THREE.Vector3(0, 0, 0) }
+};
+
+const changeCameraView = (viewName: string) => {
+ const target = cameraTargets[viewName as keyof typeof cameraTargets];
+ if (!target) return;
+
+ const startPosition = camera.position.clone();
+ const startTarget = controls.target.clone();
+ const endPosition = target.position;
+ const endTarget = target.target;
+
+ const duration = 1000;
+ const startTime = Date.now();
+
+ const animateCamera = () => {
+  const elapsed = Date.now() - startTime;
+  const t = Math.min(elapsed / duration, 1);
+  const easeT = 1 - Math.pow(1 - t, 3);
+
+  camera.position.lerpVectors(startPosition, endPosition, easeT);
+  controls.target.lerpVectors(startTarget, endTarget, easeT);
+  controls.update();
+
+  if (t < 1) {
+   requestAnimationFrame(animateCamera);
+  }
+ };
+ animateCamera();
 };
 const animateScene = () => {
  animationId = requestAnimationFrame(animateScene);
