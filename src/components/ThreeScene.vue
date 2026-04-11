@@ -5,11 +5,17 @@
       :geometries="geometries"
       :animation-speed="animationSpeed"
       :layout-mode="layoutMode"
+      :current-theme="currentTheme"
+      :global-scale="globalScale"
       @toggle-geometry="toggleGeometry"
       @update-speed="updateSpeed"
       @change-layout="changeLayout"
       @export-json="exportJSON"
       @export-png="exportPNG"
+      @change-theme="changeTheme"
+      @update-global-scale="updateGlobalScale"
+      @update-geometry-scale="updateGeometryScale"
+      @change-view="changeView"
     />
   </div>
 </template>
@@ -37,11 +43,72 @@ const geometries = reactive({
 });
 const animationSpeed = ref(1);
 const layoutMode = ref('symmetric');
+const currentTheme = ref('neon');
+const globalScale = ref(1);
+const geometryScales = reactive({
+  cube: 1,
+  sphere: 1,
+  torusKnot: 1
+});
 let particleSystem: THREE.Points;
 let starField: THREE.Points;
 let groundMirror: THREE.Mesh;
 let group: THREE.Group;
 let selectedObject: THREE.Mesh | null = null;
+let warmLight: THREE.PointLight;
+let coolLight: THREE.PointLight;
+let ambientLight: THREE.AmbientLight;
+
+const themes = {
+  neon: {
+    name: '霓虹炫彩',
+    background: ['#1a1a2e', '#16213e', '#0f3460'],
+    cubeColor: 0xff8c00,
+    sphereColor: 0x2196f3,
+    torusKnotColor: 0x9c27b0,
+    warmLightColor: 0xff6b35,
+    coolLightColor: 0x4fc3f7,
+    ambientColor: 0xffffff,
+    ambientIntensity: 0.4,
+    groundColor: 0x111122
+  },
+  minimal: {
+    name: '极简黑白',
+    background: ['#0a0a0a', '#1a1a1a', '#2a2a2a'],
+    cubeColor: 0x333333,
+    sphereColor: 0x666666,
+    torusKnotColor: 0x999999,
+    warmLightColor: 0xffffff,
+    coolLightColor: 0xcccccc,
+    ambientColor: 0xffffff,
+    ambientIntensity: 0.6,
+    groundColor: 0x1a1a1a
+  },
+  tech: {
+    name: '科技蓝紫',
+    background: ['#0d1b2a', '#1b263b', '#415a77'],
+    cubeColor: 0x00d4ff,
+    sphereColor: 0x7b2cbf,
+    torusKnotColor: 0x5a189a,
+    warmLightColor: 0x00d4ff,
+    coolLightColor: 0x7b2cbf,
+    ambientColor: 0x4cc9f0,
+    ambientIntensity: 0.5,
+    groundColor: 0x0d1b2a
+  },
+  sunset: {
+    name: '日落暖橙',
+    background: ['#2d1b2e', '#4a2c4a', '#7b4f7b'],
+    cubeColor: 0xff6b35,
+    sphereColor: 0xf7931e,
+    torusKnotColor: 0xffb627,
+    warmLightColor: 0xff6b35,
+    coolLightColor: 0xffb627,
+    ambientColor: 0xffe4d6,
+    ambientIntensity: 0.5,
+    groundColor: 0x2d1b2e
+  }
+};
 const initScene = () => {
  if (!containerRef.value)
  return;
@@ -81,17 +148,17 @@ const initScene = () => {
  controls.maxDistance = 30;
  controls.maxPolarAngle = Math.PI / 2 + 0.3;
  // 光源设置
- const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+ ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
  scene.add(ambientLight);
  // 暖色点光源
- const warmLight = new THREE.PointLight(0xff6b35, 2, 50);
+ warmLight = new THREE.PointLight(0xff6b35, 2, 50);
  warmLight.position.set(8, 8, 8);
  warmLight.castShadow = true;
  warmLight.shadow.mapSize.width = 2048;
  warmLight.shadow.mapSize.height = 2048;
  scene.add(warmLight);
  // 冷色点光源
- const coolLight = new THREE.PointLight(0x4fc3f7, 2, 50);
+ coolLight = new THREE.PointLight(0x4fc3f7, 2, 50);
  coolLight.position.set(-8, 5, -8);
  coolLight.castShadow = true;
  scene.add(coolLight);
@@ -311,6 +378,108 @@ const updateSpeed = (speed: number) => {
 const changeLayout = (mode: string) => {
  layoutMode.value = mode;
  applyLayout(mode);
+};
+const changeTheme = (themeKey: string) => {
+ currentTheme.value = themeKey;
+ const theme = themes[themeKey as keyof typeof themes];
+ if (!theme) return;
+
+ // 更新背景
+ const canvas = document.createElement('canvas');
+ canvas.width = 2;
+ canvas.height = 512;
+ const ctx = canvas.getContext('2d')!;
+ const gradient = ctx.createLinearGradient(0, 0, 0, 512);
+ gradient.addColorStop(0, theme.background[0]);
+ gradient.addColorStop(0.5, theme.background[1]);
+ gradient.addColorStop(1, theme.background[2]);
+ ctx.fillStyle = gradient;
+ ctx.fillRect(0, 0, 2, 512);
+ const texture = new THREE.CanvasTexture(canvas);
+ texture.needsUpdate = true;
+ scene.background = texture;
+
+ // 更新光源颜色
+ warmLight.color.setHex(theme.warmLightColor);
+ coolLight.color.setHex(theme.coolLightColor);
+ ambientLight.color.setHex(theme.ambientColor);
+ ambientLight.intensity = theme.ambientIntensity;
+
+ // 更新几何体材质颜色
+ if (geometries.cube.object) {
+ (geometries.cube.object.material as THREE.MeshStandardMaterial).color.setHex(theme.cubeColor);
+ }
+ if (geometries.sphere.object) {
+ (geometries.sphere.object.material as THREE.MeshPhysicalMaterial).color.setHex(theme.sphereColor);
+ }
+ if (geometries.torusKnot.object) {
+ (geometries.torusKnot.object.material as THREE.MeshStandardMaterial).color.setHex(theme.torusKnotColor);
+ }
+
+ // 更新地面颜色
+ if (groundMirror) {
+ (groundMirror.material as THREE.MeshStandardMaterial).color.setHex(theme.groundColor);
+ }
+};
+const updateGlobalScale = (scale: number) => {
+ globalScale.value = scale;
+ applyScales();
+};
+const updateGeometryScale = (type: string, scale: number) => {
+ geometryScales[type as keyof typeof geometryScales] = scale;
+ applyScales();
+};
+const applyScales = () => {
+ const totalScale = globalScale.value;
+ if (geometries.cube.object) {
+ geometries.cube.object.scale.setScalar(totalScale * geometryScales.cube);
+ }
+ if (geometries.sphere.object) {
+ geometries.sphere.object.scale.setScalar(totalScale * geometryScales.sphere);
+ }
+ if (geometries.torusKnot.object) {
+ geometries.torusKnot.object.scale.setScalar(totalScale * geometryScales.torusKnot);
+ }
+};
+const changeView = (viewType: string) => {
+ const duration = 1000;
+ const startPosition = camera.position.clone();
+ const startTarget = controls.target.clone();
+ let endPosition: THREE.Vector3;
+ let endTarget = new THREE.Vector3(0, 0, 0);
+
+ switch (viewType) {
+   case 'front':
+     endPosition = new THREE.Vector3(0, 0, 10);
+     break;
+   case 'side':
+     endPosition = new THREE.Vector3(10, 0, 0);
+     break;
+   case 'top':
+     endPosition = new THREE.Vector3(0, 10, 0);
+     break;
+   case 'bird':
+     endPosition = new THREE.Vector3(8, 12, 8);
+     break;
+   default:
+     return;
+ }
+
+ const startTime = Date.now();
+ const animateCamera = () => {
+   const elapsed = Date.now() - startTime;
+   const progress = Math.min(elapsed / duration, 1);
+   const easeProgress = 1 - Math.pow(1 - progress, 3);
+
+   camera.position.lerpVectors(startPosition, endPosition, easeProgress);
+   controls.target.lerpVectors(startTarget, endTarget, easeProgress);
+   controls.update();
+
+   if (progress < 1) {
+     requestAnimationFrame(animateCamera);
+   }
+ };
+ animateCamera();
 };
 const exportJSON = () => {
  const config = {
