@@ -5,11 +5,18 @@
       :geometries="geometries"
       :animation-speed="animationSpeed"
       :layout-mode="layoutMode"
+      :current-theme="currentTheme"
+      :global-scale="globalScale"
+      :current-view="currentView"
       @toggle-geometry="toggleGeometry"
       @update-speed="updateSpeed"
       @change-layout="changeLayout"
       @export-json="exportJSON"
       @export-png="exportPNG"
+      @change-theme="changeTheme"
+      @update-global-scale="updateGlobalScale"
+      @update-geometry-scale="updateGeometryScale"
+      @change-view="changeView"
     />
   </div>
 </template>
@@ -37,11 +44,86 @@ const geometries = reactive({
 });
 const animationSpeed = ref(1);
 const layoutMode = ref('symmetric');
+const currentTheme = ref('neon');
+const globalScale = ref(1);
+const currentView = ref('default');
+const geometryScales = reactive({
+  cube: 1,
+  sphere: 1,
+  torusKnot: 1
+});
 let particleSystem: THREE.Points;
 let starField: THREE.Points;
 let groundMirror: THREE.Mesh;
 let group: THREE.Group;
 let selectedObject: THREE.Mesh | null = null;
+let warmLight: THREE.PointLight;
+let coolLight: THREE.PointLight;
+let ambientLight: THREE.AmbientLight;
+let gridHelper: THREE.GridHelper;
+
+const themes = {
+  neon: {
+    name: '霓虹炫彩',
+    background: { stops: [['#1a1a2e', 0], ['#16213e', 0.5], ['#0f3460', 1]] },
+    cube: 0xff8c00,
+    sphere: 0x2196f3,
+    torusKnot: 0x9c27b0,
+    warmLight: 0xff6b35,
+    coolLight: 0x4fc3f7,
+    ambient: 0xffffff,
+    ambientIntensity: 0.4,
+    ground: 0x111122,
+    grid: { main: 0x444466, sub: 0x222244 }
+  },
+  minimal: {
+    name: '极简黑白',
+    background: { stops: [['#1a1a1a', 0], ['#2d2d2d', 0.5], ['#1a1a1a', 1]] },
+    cube: 0xffffff,
+    sphere: 0xcccccc,
+    torusKnot: 0x888888,
+    warmLight: 0xffffff,
+    coolLight: 0xeeeeee,
+    ambient: 0xffffff,
+    ambientIntensity: 0.6,
+    ground: 0x0a0a0a,
+    grid: { main: 0x333333, sub: 0x1a1a1a }
+  },
+  tech: {
+    name: '科技蓝紫',
+    background: { stops: [['#0a0a1f', 0], ['#1a0a2e', 0.5], ['#0f1a3e', 1]] },
+    cube: 0x00d4ff,
+    sphere: 0x7c3aed,
+    torusKnot: 0x06b6d4,
+    warmLight: 0x8b5cf6,
+    coolLight: 0x06b6d4,
+    ambient: 0x6366f1,
+    ambientIntensity: 0.3,
+    ground: 0x0a0a1f,
+    grid: { main: 0x3b82f6, sub: 0x1e3a5f }
+  },
+  sunset: {
+    name: '日落暖橙',
+    background: { stops: [['#2d1b0e', 0], ['#4a2c17', 0.5], ['#1a0f05', 1]] },
+    cube: 0xff6b35,
+    sphere: 0xffa726,
+    torusKnot: 0xef5350,
+    warmLight: 0xff8c00,
+    coolLight: 0xffab40,
+    ambient: 0xffcc80,
+    ambientIntensity: 0.5,
+    ground: 0x1a0f05,
+    grid: { main: 0x8b4513, sub: 0x4a2c17 }
+  }
+};
+
+const viewPresets = {
+  default: { position: [0, 3, 10], target: [0, 0, 0] },
+  front: { position: [0, 0, 15], target: [0, 0, 0] },
+  side: { position: [15, 0, 0], target: [0, 0, 0] },
+  top: { position: [0, 15, 0], target: [0, 0, 0] },
+  bird: { position: [8, 10, 8], target: [0, 0, 0] }
+};
 const initScene = () => {
  if (!containerRef.value)
  return;
@@ -81,17 +163,17 @@ const initScene = () => {
  controls.maxDistance = 30;
  controls.maxPolarAngle = Math.PI / 2 + 0.3;
  // 光源设置
- const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+ ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
  scene.add(ambientLight);
  // 暖色点光源
- const warmLight = new THREE.PointLight(0xff6b35, 2, 50);
+ warmLight = new THREE.PointLight(0xff6b35, 2, 50);
  warmLight.position.set(8, 8, 8);
  warmLight.castShadow = true;
  warmLight.shadow.mapSize.width = 2048;
  warmLight.shadow.mapSize.height = 2048;
  scene.add(warmLight);
  // 冷色点光源
- const coolLight = new THREE.PointLight(0x4fc3f7, 2, 50);
+ coolLight = new THREE.PointLight(0x4fc3f7, 2, 50);
  coolLight.position.set(-8, 5, -8);
  coolLight.castShadow = true;
  scene.add(coolLight);
@@ -242,7 +324,7 @@ const createGroundReflection = () => {
  groundMirror.receiveShadow = true;
  scene.add(groundMirror);
  // 添加网格线
- const gridHelper = new THREE.GridHelper(30, 30, 0x444466, 0x222244);
+ gridHelper = new THREE.GridHelper(30, 30, 0x444466, 0x222244);
  gridHelper.position.y = -2.99;
  scene.add(gridHelper);
 };
@@ -338,6 +420,103 @@ const exportPNG = () => {
  a.download = 'scene-screenshot.png';
  a.click();
 };
+
+const changeTheme = (themeName: string) => {
+ currentTheme.value = themeName;
+ const theme = themes[themeName as keyof typeof themes];
+ if (!theme) return;
+
+ const canvas = document.createElement('canvas');
+ canvas.width = 2;
+ canvas.height = 512;
+ const ctx = canvas.getContext('2d')!;
+ const gradient = ctx.createLinearGradient(0, 0, 0, 512);
+ theme.background.stops.forEach(([color, stop]) => {
+ gradient.addColorStop(stop as number, color as string);
+ });
+ ctx.fillStyle = gradient;
+ ctx.fillRect(0, 0, 2, 512);
+ const texture = new THREE.CanvasTexture(canvas);
+ texture.needsUpdate = true;
+ scene.background = texture;
+
+ if (geometries.cube.object) {
+ (geometries.cube.object.material as THREE.MeshStandardMaterial).color.setHex(theme.cube);
+ }
+ if (geometries.sphere.object) {
+ (geometries.sphere.object.material as THREE.MeshPhysicalMaterial).color.setHex(theme.sphere);
+ }
+ if (geometries.torusKnot.object) {
+ (geometries.torusKnot.object.material as THREE.MeshStandardMaterial).color.setHex(theme.torusKnot);
+ }
+
+ warmLight.color.setHex(theme.warmLight);
+ coolLight.color.setHex(theme.coolLight);
+ ambientLight.color.setHex(theme.ambient);
+ ambientLight.intensity = theme.ambientIntensity;
+
+ (groundMirror.material as THREE.MeshStandardMaterial).color.setHex(theme.ground);
+ gridHelper.material[0].color.setHex(theme.grid.main);
+ gridHelper.material[1].color.setHex(theme.grid.sub);
+};
+
+const updateGlobalScale = (scale: number) => {
+ globalScale.value = scale;
+ applyScales();
+};
+
+const updateGeometryScale = (type: string, scale: number) => {
+ geometryScales[type as keyof typeof geometryScales] = scale;
+ applyScales();
+};
+
+const applyScales = () => {
+ const baseScale = globalScale.value;
+ 
+ if (geometries.cube.object) {
+ const individualScale = geometryScales.cube;
+ geometries.cube.object.scale.setScalar(baseScale * individualScale);
+ }
+ if (geometries.sphere.object) {
+ const individualScale = geometryScales.sphere;
+ geometries.sphere.object.scale.setScalar(baseScale * individualScale);
+ }
+ if (geometries.torusKnot.object) {
+ const individualScale = geometryScales.torusKnot;
+ geometries.torusKnot.object.scale.setScalar(baseScale * individualScale);
+ }
+};
+
+const changeView = (viewName: string) => {
+ currentView.value = viewName;
+ const preset = viewPresets[viewName as keyof typeof viewPresets];
+ if (!preset) return;
+
+ const targetPosition = new THREE.Vector3(...preset.position);
+ const targetLookAt = new THREE.Vector3(...preset.target);
+ 
+ const startPosition = camera.position.clone();
+ const startTarget = controls.target.clone();
+ const duration = 1000;
+ const startTime = Date.now();
+
+ const animateCamera = () => {
+ const elapsed = Date.now() - startTime;
+ const progress = Math.min(elapsed / duration, 1);
+ const easeProgress = 1 - Math.pow(1 - progress, 3);
+
+ camera.position.lerpVectors(startPosition, targetPosition, easeProgress);
+ controls.target.lerpVectors(startTarget, targetLookAt, easeProgress);
+ controls.update();
+
+ if (progress < 1) {
+ requestAnimationFrame(animateCamera);
+ }
+ };
+
+ animateCamera();
+};
+
 const animateScene = () => {
  animationId = requestAnimationFrame(animateScene);
  const speed = animationSpeed.value;
