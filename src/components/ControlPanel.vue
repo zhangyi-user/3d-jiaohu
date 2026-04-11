@@ -6,6 +6,22 @@
     </div>
 
     <div class="panel-section">
+      <h3>🎨 主题切换</h3>
+      <div class="theme-buttons">
+        <button 
+          v-for="theme in themes" 
+          :key="theme.value"
+          class="theme-btn"
+          :class="{ active: currentTheme === theme.value }"
+          @click="changeTheme(theme.value)"
+        >
+          <span class="theme-preview" :style="{ background: theme.gradient }"></span>
+          <span class="theme-name">{{ theme.label }}</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="panel-section">
       <h3>📦 几何体控制</h3>
       <div class="geometry-toggles">
         <div 
@@ -13,12 +29,26 @@
           :key="key"
           class="toggle-item"
           :class="{ active: geo.visible }"
-          @click="toggleGeometry(key)"
         >
-          <span class="icon">{{ getGeometryIcon(key) }}</span>
-          <span class="label">{{ getGeometryName(key) }}</span>
-          <div class="toggle-switch" :class="{ on: geo.visible }">
-            <div class="switch-thumb"></div>
+          <div class="toggle-header" @click="toggleGeometry(key)">
+            <span class="icon">{{ getGeometryIcon(key) }}</span>
+            <span class="label">{{ getGeometryName(key) }}</span>
+            <div class="toggle-switch" :class="{ on: geo.visible }">
+              <div class="switch-thumb"></div>
+            </div>
+          </div>
+          <div v-if="geo.visible" class="scale-control">
+            <span class="scale-label">缩放</span>
+            <input 
+              type="range" 
+              min="0.5" 
+              max="2" 
+              step="0.1" 
+              :value="geometryScales[key]"
+              @input="updateGeometryScale(key, $event)"
+              class="mini-slider"
+            />
+            <span class="scale-value">{{ geometryScales[key].toFixed(1) }}x</span>
           </div>
         </div>
       </div>
@@ -49,6 +79,30 @@
     </div>
 
     <div class="panel-section">
+      <h3>📐 缩放控制</h3>
+      <div class="slider-control">
+        <div class="slider-header">
+          <span class="slider-label">全局缩放</span>
+          <span class="slider-value">{{ globalScale.toFixed(1) }}x</span>
+        </div>
+        <input 
+          type="range" 
+          min="0.5" 
+          max="2" 
+          step="0.1" 
+          :value="globalScale"
+          @input="updateGlobalScale($event)"
+          class="scale-slider"
+        />
+        <div class="slider-marks">
+          <span>0.5x</span>
+          <span>1.25x</span>
+          <span>2x</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-section">
       <h3>🔄 布局模式</h3>
       <div class="layout-buttons">
         <button 
@@ -60,6 +114,22 @@
         >
           <span class="btn-icon">{{ mode.icon }}</span>
           <span class="btn-text">{{ mode.label }}</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <h3>👁️ 视角快捷</h3>
+      <div class="view-buttons">
+        <button 
+          v-for="view in viewModes" 
+          :key="view.value"
+          class="view-btn"
+          :class="{ active: currentView === view.value }"
+          @click="changeView(view.value)"
+        >
+          <span class="btn-icon">{{ view.icon }}</span>
+          <span class="btn-text">{{ view.label }}</span>
         </button>
       </div>
     </div>
@@ -91,7 +161,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, reactive } from 'vue';
 
 const props = defineProps<{
   geometries: {
@@ -101,6 +171,9 @@ const props = defineProps<{
   };
   animationSpeed: number;
   layoutMode: string;
+  currentTheme: string;
+  globalScale: number;
+  currentView: string;
 }>();
 
 const emit = defineEmits<{
@@ -109,12 +182,37 @@ const emit = defineEmits<{
   changeLayout: [mode: string];
   exportJSON: [];
   exportPNG: [];
+  changeTheme: [theme: string];
+  updateGlobalScale: [scale: number];
+  updateGeometryScale: [type: string, scale: number];
+  changeView: [view: string];
 }>();
+
+const geometryScales = reactive({
+  cube: 1,
+  sphere: 1,
+  torusKnot: 1
+});
+
+const themes = computed(() => [
+  { value: 'neon', label: '霓虹炫彩', gradient: 'linear-gradient(135deg, #ff6b35, #4fc3f7, #9c27b0)' },
+  { value: 'minimal', label: '极简黑白', gradient: 'linear-gradient(135deg, #ffffff, #888888, #333333)' },
+  { value: 'tech', label: '科技蓝紫', gradient: 'linear-gradient(135deg, #00d4ff, #7c3aed, #06b6d4)' },
+  { value: 'sunset', label: '日落暖橙', gradient: 'linear-gradient(135deg, #ff6b35, #ffa726, #ef5350)' }
+]);
 
 const layoutModes = computed(() => [
   { value: 'symmetric', label: '中心对称', icon: '⭕' },
   { value: 'linear', label: '线性排列', icon: '➡️' },
   { value: 'random', label: '随机散落', icon: '🎲' }
+]);
+
+const viewModes = computed(() => [
+  { value: 'default', label: '默认视角', icon: '🎯' },
+  { value: 'front', label: '正视图', icon: '⬛' },
+  { value: 'side', label: '侧视图', icon: '▬' },
+  { value: 'top', label: '俯视图', icon: '⬜' },
+  { value: 'bird', label: '鸟瞰全景', icon: '🦅' }
 ]);
 
 const getGeometryIcon = (key: string) => {
@@ -154,6 +252,25 @@ const exportJSON = () => {
 
 const exportPNG = () => {
   emit('exportPNG');
+};
+
+const changeTheme = (theme: string) => {
+  emit('changeTheme', theme);
+};
+
+const updateGlobalScale = (event: Event) => {
+  const value = parseFloat((event.target as HTMLInputElement).value);
+  emit('updateGlobalScale', value);
+};
+
+const updateGeometryScale = (type: string, event: Event) => {
+  const value = parseFloat((event.target as HTMLInputElement).value);
+  geometryScales[type as keyof typeof geometryScales] = value;
+  emit('updateGeometryScale', type, value);
+};
+
+const changeView = (view: string) => {
+  emit('changeView', view);
 };
 </script>
 
@@ -230,28 +347,6 @@ const exportPNG = () => {
   display: flex;
   flex-direction: column;
   gap: 10px;
-}
-
-.toggle-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 16px;
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: 10px;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  border: 1px solid transparent;
-}
-
-.toggle-item:hover {
-  background: rgba(255, 255, 255, 0.1);
-  transform: translateX(-2px);
-}
-
-.toggle-item.active {
-  background: rgba(79, 195, 247, 0.15);
-  border-color: rgba(79, 195, 247, 0.4);
 }
 
 .toggle-item .icon {
@@ -454,5 +549,190 @@ const exportPNG = () => {
 
 .tips li:last-child {
   margin-bottom: 0;
+}
+
+.theme-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.theme-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 2px solid transparent;
+  border-radius: 12px;
+  color: white;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.theme-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  transform: translateY(-2px);
+}
+
+.theme-btn.active {
+  border-color: #4fc3f7;
+  background: rgba(79, 195, 247, 0.15);
+  box-shadow: 0 0 15px rgba(79, 195, 247, 0.3);
+}
+
+.theme-preview {
+  width: 100%;
+  height: 24px;
+  border-radius: 6px;
+}
+
+.theme-name {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.toggle-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  cursor: pointer;
+}
+
+.toggle-item {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 16px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 10px;
+  transition: all 0.3s ease;
+  border: 1px solid transparent;
+}
+
+.toggle-item:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.toggle-item.active {
+  background: rgba(79, 195, 247, 0.15);
+  border-color: rgba(79, 195, 247, 0.4);
+}
+
+.scale-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.scale-label {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.6);
+  min-width: 30px;
+}
+
+.mini-slider {
+  flex: 1;
+  height: 4px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 2px;
+  outline: none;
+  cursor: pointer;
+}
+
+.mini-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  background: #4fc3f7;
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(79, 195, 247, 0.4);
+  transition: transform 0.2s ease;
+}
+
+.mini-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+}
+
+.scale-value {
+  font-size: 11px;
+  color: #4fc3f7;
+  min-width: 35px;
+  text-align: right;
+}
+
+.scale-slider {
+  width: 100%;
+  height: 6px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 3px;
+  outline: none;
+  cursor: pointer;
+}
+
+.scale-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  background: linear-gradient(135deg, #4fc3f7, #29b6f6);
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(79, 195, 247, 0.4);
+  transition: transform 0.2s ease;
+}
+
+.scale-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+}
+
+.view-buttons {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.view-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  color: white;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.view-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  transform: translateY(-2px);
+}
+
+.view-btn.active {
+  background: linear-gradient(135deg, rgba(79, 195, 247, 0.2), rgba(156, 39, 176, 0.2));
+  border-color: rgba(79, 195, 247, 0.5);
+  box-shadow: 0 0 15px rgba(79, 195, 247, 0.2);
+}
+
+.view-btn .btn-icon {
+  font-size: 18px;
+}
+
+.view-btn .btn-text {
+  font-size: 10px;
+  font-weight: 500;
 }
 </style>
